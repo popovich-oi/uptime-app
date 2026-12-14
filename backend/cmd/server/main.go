@@ -12,6 +12,14 @@ import (
 	"uptime-app/backend/internal/httpapi"
 )
 
+// @title Uptime API
+// @version 1.0
+// @description HTTP API for user authentication and uptime monitors.
+// @host localhost:8080
+// @BasePath /
+// @securityDefinitions.apikey BearerAuth
+// @in header
+// @name Authorization
 func main() {
 	cfg := config.Load()
 	db, err := database.Open(cfg.DatabaseURL)

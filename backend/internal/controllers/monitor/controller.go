@@ -34,6 +34,15 @@ func (c *Controller) RegisterRoutes(mux *http.ServeMux) {
 	mux.HandleFunc("POST /monitors", c.create)
 }
 
+// list returns monitors owned by the authenticated user.
+// @Summary List monitors
+// @Tags monitors
+// @Produce json
+// @Security BearerAuth
+// @Success 200 {object} map[string]interface{}
+// @Failure 401 {object} map[string]string
+// @Failure 500 {object} map[string]string
+// @Router /monitors [get]
 func (c *Controller) list(w http.ResponseWriter, r *http.Request) {
 	user, ok := httpapi.CurrentUser(c.auth, w, r)
 	if !ok {
@@ -44,9 +53,22 @@ func (c *Controller) list(w http.ResponseWriter, r *http.Request) {
 		httpapi.WriteError(w, http.StatusInternalServerError, "could not load monitors")
 		return
 	}
-	httpapi.WriteJSON(w, http.StatusOK, map[string]any{"monitors": monitors})
+	httpapi.WriteJSON(w, http.StatusOK, map[string]interface{}{"monitors": monitors})
 }
 
+// create adds a monitor for the authenticated user.
+// @Summary Create a monitor
+// @Tags monitors
+// @Accept json
+// @Produce json
+// @Param monitor body input true "Monitor settings"
+// @Security BearerAuth
+// @Success 201 {object} map[string]interface{}
+// @Failure 400 {object} map[string]string
+// @Failure 401 {object} map[string]string
+// @Failure 413 {object} map[string]string
+// @Failure 500 {object} map[string]string
+// @Router /monitors [post]
 func (c *Controller) create(w http.ResponseWriter, r *http.Request) {
 	user, ok := httpapi.CurrentUser(c.auth, w, r)
 	if !ok {
@@ -69,7 +91,7 @@ func (c *Controller) create(w http.ResponseWriter, r *http.Request) {
 		httpapi.WriteError(w, http.StatusInternalServerError, "could not create monitor")
 		return
 	}
-	httpapi.WriteJSON(w, http.StatusCreated, map[string]any{"monitor": monitor})
+	httpapi.WriteJSON(w, http.StatusCreated, map[string]interface{}{"monitor": monitor})
 }
 
 func decodeInput(w http.ResponseWriter, r *http.Request, value *input) error {

@@ -8,10 +8,6 @@
 
 Используй правила в файле docs/rules/github-flow.md
 
-## При коммите
-
-Используй правила в файле docs/rules/commit.md
-
 ## Когда создаешь Pull Request
 
 Используй правила в файле docs/rules/pr.md
