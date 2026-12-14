@@ -1,0 +1,4 @@
+interface:
+  display_name: "OpenAPI для backend"
+  short_description: "Документирование API с помощью swaggo"
+  default_prompt: "Используй $backend-openapi, чтобы обновить спецификацию API backend."
