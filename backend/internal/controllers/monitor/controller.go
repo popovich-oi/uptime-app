@@ -24,6 +24,12 @@ type input struct {
 	IntervalValue int    `json:"interval_value"`
 	IntervalUnit  string `json:"interval_unit"`
 }
+type listResponse struct {
+	Monitors []models.Monitor `json:"monitors"`
+}
+type createResponse struct {
+	Monitor models.Monitor `json:"monitor"`
+}
 
 func NewController(service *auth.Service, db *gorm.DB) *Controller {
 	return &Controller{auth: service, db: db}
@@ -39,7 +45,7 @@ func (c *Controller) RegisterRoutes(mux *http.ServeMux) {
 // @Tags monitors
 // @Produce json
 // @Security BearerAuth
-// @Success 200 {object} map[string]interface{}
+// @Success 200 {object} listResponse
 // @Failure 401 {object} map[string]string
 // @Failure 500 {object} map[string]string
 // @Router /monitors [get]
@@ -63,7 +69,7 @@ func (c *Controller) list(w http.ResponseWriter, r *http.Request) {
 // @Produce json
 // @Param monitor body input true "Monitor settings"
 // @Security BearerAuth
-// @Success 201 {object} map[string]interface{}
+// @Success 201 {object} createResponse
 // @Failure 400 {object} map[string]string
 // @Failure 401 {object} map[string]string
 // @Failure 413 {object} map[string]string

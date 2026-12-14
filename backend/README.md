@@ -10,7 +10,7 @@ Backend предоставляет регистрацию, вход и обно�
 docker compose up -d postgres
 ```
 
-Скопируйте `.env.example` в `.env` и замените `JWT_SECRET` на случайное значение. Затем из `backend/`:
+Скопируйте `.env.example` в `.env` и задайте случайный `JWT_SECRET` длиной не менее 32 байт. Переменные окружения должны быть загружены перед запуском сервера.
 
 ## Запуск
 
@@ -24,11 +24,13 @@ go run ./cmd/server
 
 ```sh
 go install github.com/swaggo/swag/cmd/swag@v1.16.4
-swag init --generalInfo cmd/server/main.go --output docs --parseInternal
+swag init --generalInfo cmd/server/main.go --output docs --parseInternal --outputTypes json
 npx @redocly/cli build-docs docs/swagger.json --output docs/swagger.html
 ```
 
 HTML-документация Redoc доступна в `docs/swagger.html`.
+
+Сервер проверяет мониторы в фоне и сохраняет последний статус и время проверки. Для защиты от SSRF разрешены только публичные IP-адреса; localhost и частные сети проверяться не будут. Проверка считает ответы 2xx и 3xx успешными, остальные ответы и ошибки соединения — недоступностью.
 
 Сервер доступен на `http://localhost:8080`. Для прямых браузерных запросов CORS разрешает origin `http://localhost:3000` и передачу cookie. Для другого frontend задайте `CORS_ALLOWED_ORIGIN` как точный origin, включая схему и порт, без завершающего `/`; `*` не поддерживается. CORS не заменяет авторизацию и защиту от CSRF. При стандартном запуске frontend использует прокси Next.js.
 

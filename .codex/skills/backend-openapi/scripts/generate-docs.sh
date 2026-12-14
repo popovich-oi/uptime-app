@@ -13,5 +13,5 @@ if ! command -v npx >/dev/null 2>&1; then
   exit 1
 fi
 
-swag init --generalInfo cmd/server/main.go --output docs --parseInternal
+swag init --generalInfo cmd/server/main.go --output docs --parseInternal --outputTypes json
 npx @redocly/cli build-docs docs/swagger.json --output docs/swagger.html
