@@ -3,6 +3,7 @@ package authcontroller
 import (
 	"encoding/json"
 	"errors"
+	"io"
 	"net/http"
 	"os"
 	"path/filepath"
@@ -52,7 +53,19 @@ func (c *Controller) RegisterRoutes(mux *http.ServeMux) {
 	mux.HandleFunc("POST /auth/avatar", c.uploadAvatar)
 	mux.HandleFunc("POST /auth/files", c.uploadFile)
 	mux.HandleFunc("GET /files/{name}", c.downloadFile)
-	mux.Handle("GET /avatars/", http.StripPrefix("/avatars/", http.FileServer(http.Dir(c.cfg.AvatarDir))))
+	mux.HandleFunc("GET /avatars/", c.downloadAvatar)
+}
+
+// downloadAvatar serves a previously uploaded avatar.
+// @Summary Download an avatar
+// @Tags files
+// @Produce image/jpeg,image/png
+// @Param name path string true "Avatar identifier"
+// @Success 200 {file} binary
+// @Failure 404
+// @Router /avatars/{name} [get]
+func (c *Controller) downloadAvatar(w http.ResponseWriter, r *http.Request) {
+	http.StripPrefix("/avatars/", http.FileServer(http.Dir(c.cfg.AvatarDir))).ServeHTTP(w, r)
 }
 
 // register creates a user and returns access and refresh tokens.
@@ -63,6 +76,7 @@ func (c *Controller) RegisterRoutes(mux *http.ServeMux) {
 // @Param credentials body credentials true "Registration credentials"
 // @Success 200 {object} tokenResponse
 // @Failure 400 {object} map[string]string
+// @Failure 413 {object} map[string]string
 // @Failure 409 {object} map[string]string
 // @Router /auth/register [post]
 func (c *Controller) register(w http.ResponseWriter, r *http.Request) {
@@ -90,11 +104,15 @@ func (c *Controller) register(w http.ResponseWriter, r *http.Request) {
 // @Param credentials body credentials true "Login credentials"
 // @Success 200 {object} tokenResponse
 // @Failure 400 {object} map[string]string
+// @Failure 413 {object} map[string]string
 // @Failure 401 {object} map[string]string
 // @Router /auth/login [post]
 func (c *Controller) login(w http.ResponseWriter, r *http.Request) {
 	var input credentials
-	if !decode(w, r, &input) || input.Email == "" || input.Password == "" {
+	if !decode(w, r, &input) {
+		return
+	}
+	if input.Email == "" || input.Password == "" {
 		httpapi.WriteError(w, http.StatusBadRequest, "email and password are required")
 		return
 	}
@@ -173,6 +191,7 @@ func (c *Controller) profile(w http.ResponseWriter, r *http.Request) {
 // @Success 200 {object} map[string]interface{}
 // @Failure 400 {object} map[string]string
 // @Failure 401 {object} map[string]string
+// @Failure 413 {object} map[string]string
 // @Failure 409 {object} map[string]string
 // @Router /auth/profile [patch]
 func (c *Controller) updateProfile(w http.ResponseWriter, r *http.Request) {
@@ -311,7 +330,25 @@ func (c *Controller) respond(w http.ResponseWriter, user *models.User, refresh s
 }
 
 func decode(w http.ResponseWriter, r *http.Request, value any) bool {
-	if err := json.NewDecoder(r.Body).Decode(value); err != nil {
+	r.Body = http.MaxBytesReader(w, r.Body, 16<<10)
+	decoder := json.NewDecoder(r.Body)
+	err := decoder.Decode(value)
+	if err == nil {
+		var extra any
+		if next := decoder.Decode(&extra); next != io.EOF {
+			if next == nil {
+				err = errors.New("multiple JSON values")
+			} else {
+				err = next
+			}
+		}
+	}
+	if err != nil {
+		var tooLarge *http.MaxBytesError
+		if errors.As(err, &tooLarge) {
+			httpapi.WriteError(w, http.StatusRequestEntityTooLarge, "request body too large")
+			return false
+		}
 		httpapi.WriteError(w, http.StatusBadRequest, "invalid JSON")
 		return false
 	}
