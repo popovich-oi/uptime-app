@@ -1,7 +1,6 @@
 ---
 name: commit
-description: Создай git-commit по конвенции проекта.
-Активируй когда просят создать commit
+description: Создай git-commit по конвенции проекта. Активируй когда просят создать commit
 ---
 
 # Как делать commit
