@@ -11,6 +11,7 @@ import (
 	"github.com/golang-jwt/jwt/v5"
 	"golang.org/x/crypto/bcrypt"
 	"gorm.io/gorm"
+	"gorm.io/gorm/clause"
 	"uptime-app/backend/internal/models"
 )
 
@@ -135,33 +136,69 @@ func (s *Service) RotateRefresh(raw string) (*models.User, string, error) {
 	}
 	var next string
 	err := s.db.Transaction(func(tx *gorm.DB) error {
-		now := time.Now()
-		if err := tx.Model(&token).Update("revoked_at", now).Error; err != nil {
+		if err := lockTokenFamily(tx, &token); err != nil {
 			return err
 		}
+		now := time.Now()
+		family := token.FamilyID
+		if family == "" {
+			family = randomToken()
+		}
+		result := tx.Model(&models.RefreshToken{}).Where("id = ? AND revoked_at IS NULL AND expires_at > ?", token.ID, now).Updates(map[string]any{"revoked_at": now, "family_id": family})
+		if result.Error != nil {
+			return result.Error
+		}
+		if result.RowsAffected != 1 {
+			return ErrInvalidRefreshToken
+		}
 		next = randomToken()
-		return tx.Create(&models.RefreshToken{UserID: token.UserID, TokenHash: tokenHash(next), ExpiresAt: now.Add(s.refreshTTL)}).Error
+		return tx.Create(&models.RefreshToken{UserID: token.UserID, TokenHash: tokenHash(next), FamilyID: family, ExpiresAt: now.Add(s.refreshTTL)}).Error
 	})
 	return &token.User, next, err
 }
 
 func (s *Service) RevokeRefresh(raw string) error {
 	hash := tokenHash(raw)
-	result := s.db.Model(&models.RefreshToken{}).
-		Where("token_hash = ? AND revoked_at IS NULL", hash).
-		Update("revoked_at", time.Now())
-	if result.Error != nil {
-		return result.Error
+	return s.db.Transaction(func(tx *gorm.DB) error {
+		var token models.RefreshToken
+		if err := tx.Where("token_hash = ?", hash).First(&token).Error; err != nil {
+			if errors.Is(err, gorm.ErrRecordNotFound) {
+				return ErrInvalidRefreshToken
+			}
+			return err
+		}
+		if err := lockTokenFamily(tx, &token); err != nil {
+			return err
+		}
+		query := tx.Model(&models.RefreshToken{}).Where("revoked_at IS NULL")
+		if token.FamilyID == "" {
+			query = query.Where("id = ?", token.ID)
+		} else {
+			query = query.Where("family_id = ?", token.FamilyID)
+		}
+		return query.Update("revoked_at", time.Now()).Error
+	})
+}
+
+// Every rotation and revocation locks the oldest token in the family first,
+// so a logout cannot miss a descendant inserted by a concurrent rotation.
+func lockTokenFamily(tx *gorm.DB, token *models.RefreshToken) error {
+	var root models.RefreshToken
+	query := tx.Clauses(clause.Locking{Strength: "UPDATE"})
+	if token.FamilyID == "" {
+		query = query.Where("id = ?", token.ID)
+	} else {
+		query = query.Where("family_id = ?", token.FamilyID).Order("id ASC")
 	}
-	if result.RowsAffected == 0 {
-		return ErrInvalidRefreshToken
+	if err := query.First(&root).Error; err != nil {
+		return err
 	}
-	return nil
+	return tx.First(token, token.ID).Error
 }
 
 func (s *Service) issueRefresh(userID uint) (string, error) {
 	raw := randomToken()
-	return raw, s.db.Create(&models.RefreshToken{UserID: userID, TokenHash: tokenHash(raw), ExpiresAt: time.Now().Add(s.refreshTTL)}).Error
+	return raw, s.db.Create(&models.RefreshToken{UserID: userID, TokenHash: tokenHash(raw), FamilyID: randomToken(), ExpiresAt: time.Now().Add(s.refreshTTL)}).Error
 }
 func randomToken() string {
 	bytes := make([]byte, 32)

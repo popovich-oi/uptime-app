@@ -23,7 +23,7 @@ go test ./...        # запустить тесты Go
 из каталога `backend/` и включите обновлённые файлы `docs/` в изменения:
 
 ```sh
-swag init --generalInfo cmd/server/main.go --output docs --parseInternal
+swag init --generalInfo cmd/server/main.go --output docs --parseInternal --outputTypes json
 npx @redocly/cli build-docs docs/swagger.json --output docs/swagger.html
 ```
 

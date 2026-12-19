@@ -6,7 +6,7 @@ import Image from "next/image";
 import { useAuth } from "./auth";
 import { api } from "./api";
 
-type Monitor = { id: number; url: string; interval_seconds: number; created_at: string };
+type Monitor = { id: number; url: string; interval_seconds: number; created_at: string; status: string; last_checked_at: string | null };
 type IntervalUnit = "seconds" | "minutes" | "hours";
 const multipliers: Record<IntervalUnit, number> = { seconds: 1, minutes: 60, hours: 3600 };
 
@@ -60,6 +60,16 @@ function MonitorDashboard() {
       .finally(() => { if (id === sequence.current) setLoading(false); });
     return () => { controller.abort(); currentSequence.current++; };
   }, []);
+  useEffect(() => {
+    if (loading) return;
+    const timer = window.setInterval(() => {
+      const id = ++sequence.current;
+      void api.get<{ monitors: Monitor[] }>("monitors").then((response) => {
+        if (id === sequence.current) { setMonitors(response.data.monitors ?? []); setLoaded(true); }
+      }).catch(() => {});
+    }, 10000);
+    return () => window.clearInterval(timer);
+  }, [loading]);
   const submit = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
     if (!Number.isSafeInteger(intervalValue) || intervalValue < 1 || intervalValue > Math.floor(Number.MAX_SAFE_INTEGER / multipliers[intervalUnit])) {
@@ -80,7 +90,7 @@ function MonitorDashboard() {
     } catch (cause) { setError(cause instanceof Error ? cause.message : "Не удалось создать точку мониторинга"); }
     finally { setPending(false); }
   };
-  return <section className="monitor-content"><div className="monitor-heading"><div><p className="eyebrow">Мониторинг</p><h1>Ваши сайты</h1><p className="muted">Создайте точку мониторинга и задайте период опроса.</p></div><button className="button monitor-add" type="button" onClick={() => setOpen((value) => !value)}>{open ? "Закрыть" : "Добавить сайт"}</button></div>{open && <form className="monitor-form" onSubmit={submit}><label>URL сайта<input type="url" maxLength={2048} value={url} onChange={(event) => setURL(event.target.value)} placeholder="https://example.com" required /></label><div className="interval-fields"><label>Число<input type="number" min={1} max={Math.floor(Number.MAX_SAFE_INTEGER / multipliers[intervalUnit])} value={intervalValue} onChange={(event) => setIntervalValue(Number(event.target.value))} required /></label><label>Единица<select value={intervalUnit} onChange={(event) => setIntervalUnit(event.target.value as IntervalUnit)}><option value="seconds">Секунды</option><option value="minutes">Минуты</option><option value="hours">Часы</option></select></label></div><button className="button" type="submit" disabled={pending}>{pending ? "Создаём…" : "Создать"}</button></form>}{error && <p className="error" role="alert">{error}</p>}{loading && <p>Загружаем точки мониторинга…</p>}{loaded && monitors.length === 0 && !loading ? <div className="monitor-empty"><h2>Пока нет точек мониторинга</h2><p className="muted">Добавьте сайт, чтобы он появился в этом списке.</p></div> : <div className="monitor-list">{monitors.map((monitor) => <article className="monitor-card" key={monitor.id}><div><strong>{monitor.url}</strong><span>Проверка: {formatInterval(monitor.interval_seconds)}</span></div><span className="monitor-status">Создано</span></article>)}</div>}</section>;
+  return <section className="monitor-content"><div className="monitor-heading"><div><p className="eyebrow">Мониторинг</p><h1>Ваши сайты</h1><p className="muted">Создайте точку мониторинга и задайте период опроса.</p></div><button className="button monitor-add" type="button" onClick={() => setOpen((value) => !value)}>{open ? "Закрыть" : "Добавить сайт"}</button></div>{open && <form className="monitor-form" onSubmit={submit}><label>URL сайта<input type="url" maxLength={2048} value={url} onChange={(event) => setURL(event.target.value)} placeholder="https://example.com" required /></label><div className="interval-fields"><label>Число<input type="number" min={1} max={Math.floor(Number.MAX_SAFE_INTEGER / multipliers[intervalUnit])} value={intervalValue} onChange={(event) => setIntervalValue(Number(event.target.value))} required /></label><label>Единица<select value={intervalUnit} onChange={(event) => setIntervalUnit(event.target.value as IntervalUnit)}><option value="seconds">Секунды</option><option value="minutes">Минуты</option><option value="hours">Часы</option></select></label></div><button className="button" type="submit" disabled={pending}>{pending ? "Создаём…" : "Создать"}</button></form>}{error && <p className="error" role="alert">{error}</p>}{loading && <p>Загружаем точки мониторинга…</p>}{loaded && monitors.length === 0 && !loading ? <div className="monitor-empty"><h2>Пока нет точек мониторинга</h2><p className="muted">Добавьте сайт, чтобы он появился в этом списке.</p></div> : <div className="monitor-list">{monitors.map((monitor) => <article className="monitor-card" key={monitor.id}><div><strong>{monitor.url}</strong><span>Проверка: {formatInterval(monitor.interval_seconds)}</span></div><span className="monitor-status">{monitor.status === "up" ? "Доступен" : monitor.status === "down" ? "Недоступен" : "Ожидает проверки"}</span></article>)}</div>}</section>;
 }
 
 function formatInterval(seconds: number) { if (seconds % 3600 === 0) return `каждые ${seconds / 3600} ч.`; if (seconds % 60 === 0) return `каждые ${seconds / 60} мин.`; return `каждые ${seconds} сек.`; }

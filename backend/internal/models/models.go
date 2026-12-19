@@ -17,6 +17,7 @@ type RefreshToken struct {
 	ID        uint      `gorm:"primaryKey"`
 	UserID    uint      `gorm:"not null;index"`
 	TokenHash string    `gorm:"size:64;not null;uniqueIndex"`
+	FamilyID  string    `gorm:"size:64;index"`
 	ExpiresAt time.Time `gorm:"not null;index"`
 	RevokedAt *time.Time
 	CreatedAt time.Time
@@ -24,10 +25,13 @@ type RefreshToken struct {
 }
 
 type Monitor struct {
-	ID              uint      `gorm:"primaryKey" json:"id"`
-	UserID          uint      `gorm:"not null;index" json:"user_id"`
-	URL             string    `gorm:"size:2048;not null" json:"url"`
-	IntervalSeconds int       `gorm:"not null" json:"interval_seconds"`
-	CreatedAt       time.Time `json:"created_at"`
-	User            User      `gorm:"constraint:OnDelete:CASCADE;" json:"-"`
+	ID              uint       `gorm:"primaryKey" json:"id"`
+	UserID          uint       `gorm:"not null;index" json:"user_id"`
+	URL             string     `gorm:"size:2048;not null" json:"url"`
+	IntervalSeconds int        `gorm:"not null" json:"interval_seconds"`
+	CreatedAt       time.Time  `json:"created_at"`
+	LastCheckedAt   *time.Time `json:"last_checked_at"`
+	Status          string     `gorm:"size:16;not null;default:pending" json:"status"`
+	StatusCode      *int       `json:"status_code"`
+	User            User       `gorm:"constraint:OnDelete:CASCADE;" json:"-"`
 }

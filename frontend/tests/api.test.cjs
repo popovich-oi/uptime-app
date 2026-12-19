@@ -42,3 +42,40 @@ test('rejects malformed successful responses and accepts empty 204', async () =>
   api.defaults.adapter = async config => ({ data: '', status: 204, statusText: 'No Content', headers: {}, config });
   assert.equal((await api.post('auth/logout')).status, 204);
 });
+
+test('refreshes once for concurrent expired requests and retries them', async () => {
+  let refreshes = 0;
+  api.defaults.adapter = async config => {
+    if (config.url === 'auth/refresh') {
+      refreshes++;
+      await new Promise(resolve => setTimeout(resolve, 10));
+      return { data: { access_token: 'new' }, status: 200, statusText: 'OK', headers: {}, config };
+    }
+    if (config.headers.get('Authorization') !== 'Bearer new') {
+      throw new axios.AxiosError('expired', 'ERR_BAD_REQUEST', config, null, { status: 401, data: {}, headers: {}, config });
+    }
+    return { data: {}, status: 200, statusText: 'OK', headers: {}, config };
+  };
+  setAccessToken('old');
+  await Promise.all([api.get('monitors'), api.get('auth/profile')]);
+  assert.equal(refreshes, 1);
+  assert.equal(api.defaults.headers.common.Authorization, 'Bearer new');
+});
+
+test('does not restore a session after logout during refresh', async () => {
+  let finishRefresh;
+  api.defaults.adapter = async config => {
+    if (config.url === 'auth/refresh') {
+      await new Promise(resolve => { finishRefresh = resolve; });
+      return { data: { access_token: 'new' }, status: 200, statusText: 'OK', headers: {}, config };
+    }
+    throw new axios.AxiosError('expired', 'ERR_BAD_REQUEST', config, null, { status: 401, data: {}, headers: {}, config });
+  };
+  setAccessToken('old');
+  const request = api.get('monitors');
+  while (!finishRefresh) await new Promise(resolve => setImmediate(resolve));
+  setAccessToken(null);
+  finishRefresh();
+  await assert.rejects(request);
+  assert.equal(api.defaults.headers.common.Authorization, undefined);
+});

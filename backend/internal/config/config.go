@@ -25,7 +25,7 @@ func Load() Config {
 		FileDir:           getenv("UPLOAD_DIR", "uploads/files"),
 		AvatarDir:         getenv("AVATAR_DIR", "uploads/avatars"),
 		DatabaseURL:       getenv("DATABASE_URL", "host=localhost user=uptime password=uptime dbname=uptime port=5432 sslmode=disable"),
-		JWTSecret:         getenv("JWT_SECRET", "local-development-secret-change-me"),
+		JWTSecret:         os.Getenv("JWT_SECRET"),
 		HTTPAddr:          getenv("HTTP_ADDR", ":8080"),
 		CORSAllowedOrigin: getenv("CORS_ALLOWED_ORIGIN", "http://localhost:3000"),
 		AccessTTL:         getDuration("ACCESS_TTL", 15*time.Minute),
