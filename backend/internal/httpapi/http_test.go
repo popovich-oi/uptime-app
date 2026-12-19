@@ -47,7 +47,7 @@ func TestCORS(t *testing.T) {
 			if !strings.Contains(strings.Join(response.Header().Values("Vary"), ","), "Origin") {
 				t.Error("missing Vary: Origin")
 			}
-			if tc.name == "allowed preflight" && (response.Header().Get("Access-Control-Allow-Methods") != "GET, HEAD, POST, PATCH" || response.Header().Get("Access-Control-Allow-Headers") != "Authorization, Content-Type") {
+			if tc.name == "allowed preflight" && (response.Header().Get("Access-Control-Allow-Methods") != "GET, HEAD, POST, PUT, PATCH, DELETE" || response.Header().Get("Access-Control-Allow-Headers") != "Authorization, Content-Type") {
 				t.Error("missing preflight permissions")
 			}
 		})

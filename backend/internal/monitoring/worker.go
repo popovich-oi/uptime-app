@@ -105,7 +105,7 @@ func Run(db *gorm.DB) {
 				defer func() { mu.Lock(); delete(running, m.ID); mu.Unlock(); <-slots }()
 				status, code := check(client, m.URL)
 				checked := time.Now()
-				if err := db.Model(&models.Monitor{}).Where("id = ?", m.ID).Updates(map[string]any{"status": status, "status_code": code, "last_checked_at": checked}).Error; err != nil {
+				if err := db.Model(&models.Monitor{}).Where("id = ? AND url = ?", m.ID, m.URL).Updates(map[string]any{"status": status, "status_code": code, "last_checked_at": checked}).Error; err != nil {
 					log.Printf("save monitor %s: %v", strconv.FormatUint(uint64(m.ID), 10), err)
 				}
 			}(m)

@@ -7,9 +7,11 @@ import (
 	"io"
 	"net/http"
 	"net/url"
+	"strconv"
 	"unicode/utf8"
 
 	"gorm.io/gorm"
+	"gorm.io/gorm/clause"
 	"uptime-app/backend/internal/auth"
 	"uptime-app/backend/internal/httpapi"
 	"uptime-app/backend/internal/models"
@@ -38,6 +40,97 @@ func NewController(service *auth.Service, db *gorm.DB) *Controller {
 func (c *Controller) RegisterRoutes(mux *http.ServeMux) {
 	mux.HandleFunc("GET /monitors", c.list)
 	mux.HandleFunc("POST /monitors", c.create)
+	mux.HandleFunc("PUT /monitors/{id}", c.update)
+	mux.HandleFunc("DELETE /monitors/{id}", c.delete)
+}
+
+// update replaces the settings of a monitor owned by the authenticated user.
+// @Summary Update a monitor
+// @Tags monitors
+// @Accept json
+// @Produce json
+// @Param id path int true "Monitor ID"
+// @Param monitor body input true "Monitor settings"
+// @Security BearerAuth
+// @Success 200 {object} createResponse
+// @Failure 400 {object} map[string]string
+// @Failure 401 {object} map[string]string
+// @Failure 404 {object} map[string]string
+// @Failure 413 {object} map[string]string
+// @Failure 500 {object} map[string]string
+// @Router /monitors/{id} [put]
+func (c *Controller) update(w http.ResponseWriter, r *http.Request) {
+	user, ok := httpapi.CurrentUser(c.auth, w, r)
+	if !ok {
+		return
+	}
+	id, err := strconv.ParseUint(r.PathValue("id"), 10, 64)
+	if err != nil || id == 0 {
+		httpapi.WriteError(w, http.StatusBadRequest, "invalid monitor ID")
+		return
+	}
+	var value input
+	err = decodeInput(w, r, &value)
+	var tooLarge *http.MaxBytesError
+	if errors.As(err, &tooLarge) {
+		httpapi.WriteError(w, http.StatusRequestEntityTooLarge, "request body too large")
+		return
+	}
+	seconds, intervalErr := intervalSeconds(value.IntervalValue, value.IntervalUnit)
+	if err != nil || !validURL(value.URL) || intervalErr != nil {
+		httpapi.WriteError(w, http.StatusBadRequest, "valid URL and interval are required")
+		return
+	}
+	var monitor models.Monitor
+	result := c.db.Model(&monitor).Clauses(clause.Returning{}).Where("id = ? AND user_id = ?", id, user.ID).Updates(map[string]any{
+		"url": value.URL, "interval_seconds": seconds,
+		"status":          gorm.Expr("CASE WHEN url <> ? THEN ? ELSE status END", value.URL, "pending"),
+		"status_code":     gorm.Expr("CASE WHEN url <> ? THEN NULL ELSE status_code END", value.URL),
+		"last_checked_at": gorm.Expr("CASE WHEN url <> ? THEN NULL ELSE last_checked_at END", value.URL),
+	})
+	if result.Error != nil {
+		httpapi.WriteError(w, http.StatusInternalServerError, "could not update monitor")
+		return
+	}
+	if result.RowsAffected == 0 {
+		httpapi.WriteError(w, http.StatusNotFound, "monitor not found")
+		return
+	}
+	httpapi.WriteJSON(w, http.StatusOK, createResponse{Monitor: monitor})
+}
+
+// delete removes a monitor owned by the authenticated user.
+// @Summary Delete a monitor
+// @Tags monitors
+// @Produce json
+// @Param id path int true "Monitor ID"
+// @Security BearerAuth
+// @Success 204
+// @Failure 400 {object} map[string]string
+// @Failure 401 {object} map[string]string
+// @Failure 404 {object} map[string]string
+// @Failure 500 {object} map[string]string
+// @Router /monitors/{id} [delete]
+func (c *Controller) delete(w http.ResponseWriter, r *http.Request) {
+	user, ok := httpapi.CurrentUser(c.auth, w, r)
+	if !ok {
+		return
+	}
+	id, err := strconv.ParseUint(r.PathValue("id"), 10, 64)
+	if err != nil || id == 0 {
+		httpapi.WriteError(w, http.StatusBadRequest, "invalid monitor ID")
+		return
+	}
+	result := c.db.Where("id = ? AND user_id = ?", id, user.ID).Delete(&models.Monitor{})
+	if result.Error != nil {
+		httpapi.WriteError(w, http.StatusInternalServerError, "could not delete monitor")
+		return
+	}
+	if result.RowsAffected == 0 {
+		httpapi.WriteError(w, http.StatusNotFound, "monitor not found")
+		return
+	}
+	w.WriteHeader(http.StatusNoContent)
 }
 
 // list returns monitors owned by the authenticated user.

@@ -30,7 +30,7 @@ func CORS(next http.Handler, allowedOrigin string) http.Handler {
 				http.Error(w, "origin is not allowed", http.StatusForbidden)
 				return
 			}
-			w.Header().Set("Access-Control-Allow-Methods", "GET, HEAD, POST, PATCH")
+			w.Header().Set("Access-Control-Allow-Methods", "GET, HEAD, POST, PUT, PATCH, DELETE")
 			w.Header().Set("Access-Control-Allow-Headers", "Authorization, Content-Type")
 			w.WriteHeader(http.StatusNoContent)
 			return

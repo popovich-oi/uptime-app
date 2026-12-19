@@ -84,9 +84,13 @@ func TestURLAndIntervalBoundaries(t *testing.T) {
 func TestRoutesRequireAuthorization(t *testing.T) {
 	mux := http.NewServeMux()
 	NewController(nil, nil).RegisterRoutes(mux)
-	for _, method := range []string{"GET", "POST"} {
+	for _, method := range []string{"GET", "POST", "PUT", "DELETE"} {
 		w := httptest.NewRecorder()
-		mux.ServeHTTP(w, httptest.NewRequest(method, "/monitors", nil))
+		path := "/monitors"
+		if method == "PUT" || method == "DELETE" {
+			path += "/1"
+		}
+		mux.ServeHTTP(w, httptest.NewRequest(method, path, nil))
 		if w.Code != http.StatusUnauthorized {
 			t.Errorf("%s: got %d", method, w.Code)
 		}
