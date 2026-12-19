@@ -6,7 +6,7 @@ const path = require('node:path');
 const ts = require('typescript');
 const axios = require('axios');
 
-const filename = path.resolve(__dirname, '../src/app/api.ts');
+const filename = path.resolve(__dirname, '../src/shared/api/api.ts');
 const compiled = ts.transpileModule(fs.readFileSync(filename, 'utf8'), { compilerOptions: { module: ts.ModuleKind.CommonJS, esModuleInterop: true } });
 const loaded = new Module(filename, module);
 loaded.filename = filename;

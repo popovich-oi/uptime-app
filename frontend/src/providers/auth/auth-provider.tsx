@@ -1,7 +1,7 @@
 "use client";
 
 import { createContext, useCallback, useContext, useEffect, useState } from "react";
-import { api, setAccessToken as setApiAccessToken, setRefreshHandler } from "./api";
+import { api, setAccessToken as setApiAccessToken, setRefreshHandler } from "@/shared/api/api";
 
 export type User = { id: number; username: string; email: string; avatar_url: string };
 type AuthResponse = { access_token: string; user: User };
