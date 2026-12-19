@@ -6,6 +6,26 @@ ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 BACKEND_PID=""
 FRONTEND_PID=""
 
+port_in_use() {
+  if command -v lsof >/dev/null 2>&1; then
+    lsof -nP -iTCP:"$1" -sTCP:LISTEN -t >/dev/null 2>&1
+  elif command -v nc >/dev/null 2>&1; then
+    nc -z 127.0.0.1 "$1" >/dev/null 2>&1
+  else
+    return 1
+  fi
+}
+
+backend_addr="${HTTP_ADDR:-:8080}"
+backend_port="${backend_addr##*:}"
+frontend_port="${PORT:-3000}"
+for port in "$backend_port" "$frontend_port"; do
+  if [[ "$port" =~ ^[0-9]+$ ]] && port_in_use "$port"; then
+    echo "Port $port is already in use. Stop the existing application or configure another port before starting." >&2
+    exit 1
+  fi
+done
+
 # Keep local sessions valid across restarts without using a shared default key.
 if [[ -z "${JWT_SECRET:-}" && -f "$ROOT_DIR/.env" ]]; then
   while IFS= read -r line || [[ -n "$line" ]]; do
@@ -59,20 +79,41 @@ else
   fi
   POSTGRES_PORT="${POSTGRES_PORT:-5432}"
   USE_EXISTING_POSTGRES=false
-  if command -v pg_isready >/dev/null 2>&1 && pg_isready -h localhost -p "$POSTGRES_PORT" -U "${POSTGRES_USER:-uptime}" >/dev/null 2>&1; then
+  existing_postgres="$(docker compose ps -q postgres)"
+  if [[ -n "$existing_postgres" ]]; then
+    postgres_address="$(docker compose port postgres 5432 | head -n 1)"
+    POSTGRES_PORT="${postgres_address##*:}"
+    if [[ ! "$POSTGRES_PORT" =~ ^[0-9]+$ ]]; then
+      echo "Could not determine the running PostgreSQL container's port." >&2
+      exit 1
+    fi
+    USE_EXISTING_POSTGRES=true
+    echo "Using project PostgreSQL on localhost:${POSTGRES_PORT}."
+  elif command -v pg_isready >/dev/null 2>&1 && pg_isready -h localhost -p "$POSTGRES_PORT" -U "${POSTGRES_USER:-uptime}" >/dev/null 2>&1; then
     USE_EXISTING_POSTGRES=true
     echo "Using PostgreSQL already running on localhost:${POSTGRES_PORT}."
   fi
   if [[ "$USE_EXISTING_POSTGRES" == false ]]; then
-    while command -v nc >/dev/null 2>&1 && nc -z 127.0.0.1 "$POSTGRES_PORT" >/dev/null 2>&1; do
+    while port_in_use "$POSTGRES_PORT"; do
       POSTGRES_PORT=$((POSTGRES_PORT + 1))
     done
     export POSTGRES_PORT
     echo "Starting PostgreSQL on localhost:${POSTGRES_PORT}..."
     docker compose up -d postgres
-    until docker compose exec -T postgres pg_isready -U "${POSTGRES_USER:-uptime}" -d "${POSTGRES_DB:-uptime}" >/dev/null 2>&1; do
+  fi
+  if [[ -n "${existing_postgres:-}" || "$USE_EXISTING_POSTGRES" == false ]]; then
+    ready=false
+    for _ in {1..60}; do
+      if docker compose exec -T postgres pg_isready -U "${POSTGRES_USER:-uptime}" -d "${POSTGRES_DB:-uptime}" >/dev/null 2>&1; then
+        ready=true
+        break
+      fi
       sleep 1
     done
+    if [[ "$ready" == false ]]; then
+      echo "PostgreSQL did not become ready within 60 seconds." >&2
+      exit 1
+    fi
   fi
   if [[ -z "${DATABASE_URL:-}" ]]; then
     export DATABASE_URL="host=localhost user=${POSTGRES_USER:-uptime} password=${POSTGRES_PASSWORD:-uptime} dbname=${POSTGRES_DB:-uptime} port=${POSTGRES_PORT} sslmode=disable"
